@@ -1,0 +1,82 @@
+package br.com.mensageria.service;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import br.com.mensageria.dto.AtualizaResultadoRequest;
+import br.com.mensageria.dto.EventoResponse;
+import br.com.mensageria.dto.NovoEventoRequest;
+import br.com.mensageria.entity.Evento;
+import br.com.mensageria.exception.EventoNotFoundException;
+import br.com.mensageria.repository.EventoRepository;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.util.List;
+
+@Service
+public class EventoService {
+
+    private final EventoRepository repository;
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
+    public EventoService(EventoRepository repository) {
+        this.repository = repository;
+    }
+
+    @Transactional
+    public EventoResponse criarEvento(NovoEventoRequest request) {
+        try {
+            // CONVERSÃO: Transforma o Object do DTO em String JSON para a Entity
+            // Isso evita o erro de "Cannot construct instance of JsonNode"
+            String payloadStr = objectMapper.writeValueAsString(request.payload());
+            
+            Evento evento = new Evento(payloadStr);
+            Evento salvo = repository.save(evento);
+            
+            return EventoResponse.from(salvo);
+        } catch (Exception e) {
+            // Lança uma exceção caso o objeto enviado não seja um JSON válido
+            throw new RuntimeException("Erro ao processar o payload do evento", e);
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public List<EventoResponse> listarPendentes() {
+        return repository.findByStatusOrderByCriadoEmAsc(Evento.StatusEvento.PENDENTE)
+                .stream()
+                .map(EventoResponse::from)
+                .toList();
+    }
+
+    @Transactional
+    public EventoResponse obterProximoEvento() {
+        List<Evento> pendentes = repository.findPendentesOrdenadosPorCriacao(
+                Evento.StatusEvento.PENDENTE,
+                PageRequest.of(0, 1)
+        );
+        
+        if (pendentes.isEmpty()) {
+            return null;
+        }
+
+        Evento evento = pendentes.get(0);
+        evento.setStatus(Evento.StatusEvento.PROCESSANDO);
+        evento = repository.save(evento);
+        
+        return EventoResponse.from(evento);
+    }
+
+    @Transactional
+    public EventoResponse atualizarResultado(Long id, AtualizaResultadoRequest request) {
+        Evento evento = repository.findById(id)
+                .orElseThrow(() -> new EventoNotFoundException(id));
+
+        evento.setStatus(request.status());
+        evento.setResultado(request.resultado());
+        evento.setProcessadoEm(Instant.now());
+        
+        evento = repository.save(evento);
+        return EventoResponse.from(evento);
+    }
+}

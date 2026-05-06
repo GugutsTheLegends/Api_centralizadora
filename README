@@ -1,0 +1,217 @@
+# API de Mensageria
+
+Sistema de fila de mensagens assíncrona desenvolvido com Spring Boot, simulando processamento de eventos em background.
+
+## Arquitetura
+
+O sistema segue uma arquitetura em camadas típica de aplicações Spring Boot:
+
+- **Controller**: Camada de apresentação, expõe endpoints REST
+- **Service**: Camada de negócio, contém regras e lógica de processamento
+- **Repository**: Camada de acesso a dados, interface com JPA/Hibernate
+- **Entity**: Representação das tabelas do banco de dados
+- **DTO**: Objetos de transferência de dados para API
+- **Exception**: Tratamento centralizado de erros
+
+## Funcionalidades
+
+### Endpoints da API
+
+#### Criar Evento
+```
+POST /eventos
+Content-Type: application/json
+
+{
+  "payload": {
+    "tipo": "email",
+    "destinatario": "usuario@exemplo.com",
+    "mensagem": "Olá, mundo!"
+  }
+}
+```
+
+**Resposta (201 Created):**
+```json
+{
+  "id": 1,
+  "payload": {...},
+  "status": "PENDENTE",
+  "resultado": null,
+  "criadoEm": "2026-05-05T14:35:00Z",
+  "processadoEm": null
+}
+```
+
+#### Listar Eventos Pendentes
+```
+GET /eventos/pendentes
+```
+
+**Resposta (200 OK):**
+```json
+[
+  {
+    "id": 1,
+    "payload": {...},
+    "status": "PENDENTE",
+    "resultado": null,
+    "criadoEm": "2026-05-05T14:35:00Z",
+    "processadoEm": null
+  }
+]
+```
+
+#### Obter Próximo Evento para Processamento
+```
+GET /eventos/primeiro
+```
+
+**Resposta (200 OK ou 204 No Content):**
+```json
+{
+  "id": 1,
+  "payload": {...},
+  "status": "PROCESSANDO",
+  "resultado": null,
+  "criadoEm": "2026-05-05T14:35:00Z",
+  "processadoEm": null
+}
+```
+
+#### Atualizar Resultado do Processamento
+```
+PATCH /eventos/{id}/resultado
+Content-Type: application/json
+
+{
+  "status": "CONCLUIDO",
+  "resultado": "Email enviado com sucesso"
+}
+```
+
+**Resposta (200 OK):**
+```json
+{
+  "id": 1,
+  "payload": {...},
+  "status": "CONCLUIDO",
+  "resultado": "Email enviado com sucesso",
+  "criadoEm": "2026-05-05T14:35:00Z",
+  "processadoEm": "2026-05-05T14:36:00Z"
+}
+```
+
+## Fluxo de Processamento
+
+1. **Criação**: Cliente envia payload JSON via POST
+2. **Fila**: Evento fica com status PENDENTE
+3. **Processamento**: Worker/consumidor chama GET /primeiro
+4. **Execução**: Evento marcado como PROCESSANDO
+5. **Finalização**: PATCH com resultado (CONCLUIDO ou FALHOU)
+
+## Configuração do Banco
+
+### Produção (PostgreSQL)
+```yaml
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5432/mensageria_db
+    username: postgres
+    password: postgres
+  jpa:
+    hibernate:
+      ddl-auto: update
+```
+
+### Desenvolvimento/Teste (H2)
+```yaml
+spring:
+  datasource:
+    url: jdbc:h2:mem:testdb
+    driver-class-name: org.h2.Driver
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    database-platform: org.hibernate.dialect.H2Dialect
+```
+
+## Executando a Aplicação
+
+### Pré-requisitos
+- Java 17+
+- Maven 3.6+
+- PostgreSQL (produção) ou H2 (teste)
+
+### Comandos
+```bash
+# Compilar
+./mvnw clean compile
+
+# Executar testes
+./mvnw test
+
+# Executar aplicação
+./mvnw spring-boot:run
+```
+
+## Tratamento de Erros
+
+### Validação de Entrada (400 Bad Request)
+```json
+{
+  "payload": "Payload é obrigatório"
+}
+```
+
+### Evento Não Encontrado (404 Not Found)
+```json
+{
+  "erro": "Evento não encontrado: 123"
+}
+```
+
+## Estrutura do Projeto
+
+```
+src/
+├── main/
+│   ├── java/br/com/mensageria/
+│   │   ├── ApiMensageriaApplication.java    # Classe principal
+│   │   ├── controller/
+│   │   │   └── EventoController.java        # Endpoints REST
+│   │   ├── service/
+│   │   │   └── EventoService.java           # Lógica de negócio
+│   │   ├── repository/
+│   │   │   └── EventoRepository.java        # Acesso a dados
+│   │   ├── entity/
+│   │   │   └── Evento.java                  # Modelo de dados
+│   │   ├── dto/
+│   │   │   ├── NovoEventoRequest.java       # DTO de entrada
+│   │   │   ├── EventoResponse.java          # DTO de saída
+│   │   │   └── AtualizaResultadoRequest.java # DTO de atualização
+│   │   └── exception/
+│   │       ├── EventoNotFoundException.java # Exceção customizada
+│   │       └── GlobalExceptionHandler.java  # Tratamento global de erros
+│   └── resources/
+│       └── application.properties           # Configurações
+└── test/
+    ├── java/br/com/mensageria/
+    │   └── ApiMensageriaApplicationTests.java # Teste de contexto
+    └── resources/
+        └── application.properties           # Configurações de teste
+```
+
+## Tecnologias Utilizadas
+
+- **Spring Boot 4.0.6**: Framework principal
+- **Spring Web**: Para APIs REST
+- **Spring Data JPA**: Para acesso a dados
+- **Hibernate**: ORM para mapeamento objeto-relacional
+- **PostgreSQL**: Banco de dados relacional (produção)
+- **H2**: Banco em memória (teste)
+- **Jackson**: Serialização JSON
+- **Jakarta Validation**: Validação de entrada
+- **Maven**: Gerenciamento de dependências e build
